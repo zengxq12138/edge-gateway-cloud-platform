@@ -1,0 +1,9 @@
+.gradle/
+.idea/
+**/build/
+out/
+*.iml
+.env
+infrastructure/mosquitto/data/
+infrastructure/mosquitto/log/
+
