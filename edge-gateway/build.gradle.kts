@@ -1,18 +1,23 @@
 plugins {
     kotlin("jvm")
+    id("org.springframework.boot")
     application
 }
 
 val vertxVersion = "5.0.12"
+val springBootVersion = "4.1.0"
 
 kotlin {
     jvmToolchain(21)
 }
 
 dependencies {
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:$springBootVersion"))
     implementation(platform("io.vertx:vertx-stack-depchain:$vertxVersion"))
+    implementation("org.springframework.boot:spring-boot-starter")
     implementation("io.vertx:vertx-core")
     implementation("io.vertx:vertx-lang-kotlin-coroutines")
+    implementation(kotlin("reflect"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.yaml:snakeyaml:2.4")
     implementation("org.slf4j:slf4j-api:2.0.17")
@@ -31,6 +36,10 @@ tasks.named<JavaExec>("run") {
     workingDir = rootProject.projectDir
 }
 
+tasks.named<JavaExec>("bootRun") {
+    workingDir = rootProject.projectDir
+}
+
 tasks.register<JavaExec>("modbusSmoke") {
     group = "verification"
     description = "Reads the simulated relay and optionally writes a channel."
@@ -42,4 +51,3 @@ tasks.register<JavaExec>("modbusSmoke") {
 tasks.test {
     useJUnitPlatform()
 }
-

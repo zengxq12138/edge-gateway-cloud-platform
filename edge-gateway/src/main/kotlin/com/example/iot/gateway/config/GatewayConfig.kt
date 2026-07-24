@@ -28,7 +28,7 @@ data class ModbusDeviceSettings(
 ) {
     init {
         require(deviceId.isNotBlank()) { "deviceId must not be blank" }
-        require(driver == "modbus-tcp-relay") { "Unsupported driver: $driver" }
+        require(driver.isNotBlank()) { "driver must not be blank" }
         require(port in 1..65535) { "port must be between 1 and 65535" }
         require(unitId in 0..247) { "unitId must be between 0 and 247" }
         require(pollIntervalMs > 0) { "pollIntervalMs must be positive" }
@@ -46,4 +46,3 @@ data class RelayMapping(
         require(relayQuantity > 0) { "relayQuantity must be positive" }
     }
 }
-

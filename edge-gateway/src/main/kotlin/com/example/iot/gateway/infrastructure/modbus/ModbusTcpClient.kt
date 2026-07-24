@@ -1,33 +1,43 @@
 package com.example.iot.gateway.infrastructure.modbus
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.DataInputStream
-import java.io.DataOutputStream
+import io.vertx.core.Vertx
+import io.vertx.core.buffer.Buffer
+import io.vertx.core.net.NetClientOptions
+import io.vertx.core.net.NetSocket
+import io.vertx.kotlin.coroutines.coAwait
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import java.io.EOFException
 import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.Socket
 
 class ModbusTcpClient(
+    vertx: Vertx,
     private val host: String,
     private val port: Int,
     private val timeoutMs: Int,
 ) : ModbusClient {
-    private val lock = Any()
-    private var socket: Socket? = null
+    private val operationMutex = Mutex()
+    private val client = vertx.createNetClient(
+        NetClientOptions()
+            .setConnectTimeout(timeoutMs)
+            .setTcpNoDelay(true),
+    )
+
+    @Volatile
+    private var socket: NetSocket? = null
     private var transactionId = 0
 
-    override suspend fun connect(): Unit = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            val current = socket
-            if (current != null && current.isConnected && !current.isClosed) return@synchronized
-
-            closeInternal()
-            socket = Socket().apply {
-                tcpNoDelay = true
-                soTimeout = timeoutMs
-                connect(InetSocketAddress(host, this@ModbusTcpClient.port), timeoutMs)
+    override suspend fun connect() {
+        operationMutex.withLock {
+            if (socket != null) return
+            val connected = client.connect(port, host).coAwait()
+            socket = connected
+            connected.closeHandler {
+                if (socket === connected) socket = null
             }
         }
     }
@@ -36,7 +46,7 @@ class ModbusTcpClient(
         unitId: Int,
         startAddress: Int,
         quantity: Int,
-    ): List<Boolean> = withContext(Dispatchers.IO) {
+    ): List<Boolean> {
         require(quantity in 1..2000) { "quantity must be between 1 and 2000" }
         require(startAddress in 0..65535 && startAddress + quantity <= 65536) {
             "Invalid coil address range"
@@ -56,63 +66,108 @@ class ModbusTcpClient(
         check(response.size == byteCount + 2) { "Unexpected read-coils byte count" }
         check(byteCount >= (quantity + 7) / 8) { "Read-coils response is too short" }
 
-        List(quantity) { offset ->
+        return List(quantity) { offset ->
             val data = response[2 + offset / 8].toInt() and 0xff
             data and (1 shl (offset % 8)) != 0
         }
     }
 
-    override suspend fun writeSingleCoil(unitId: Int, address: Int, on: Boolean): Unit =
-        withContext(Dispatchers.IO) {
-            require(address in 0..65535) { "address must be between 0 and 65535" }
-            val value = if (on) 0xff00 else 0x0000
-            val request = byteArrayOf(
-                0x05,
-                (address ushr 8).toByte(),
-                address.toByte(),
-                (value ushr 8).toByte(),
-                value.toByte(),
-            )
-            val response = exchange(unitId, request)
-            requireFunction(response, 0x05)
-            check(response.contentEquals(request)) { "Write-single-coil response did not echo the request" }
-        }
+    override suspend fun writeSingleCoil(unitId: Int, address: Int, on: Boolean) {
+        require(address in 0..65535) { "address must be between 0 and 65535" }
+        val value = if (on) 0xff00 else 0x0000
+        val request = byteArrayOf(
+            0x05,
+            (address ushr 8).toByte(),
+            address.toByte(),
+            (value ushr 8).toByte(),
+            value.toByte(),
+        )
+        val response = exchange(unitId, request)
+        requireFunction(response, 0x05)
+        check(response.contentEquals(request)) { "Write-single-coil response did not echo the request" }
+    }
 
-    override suspend fun disconnect(): Unit = withContext(Dispatchers.IO) {
-        synchronized(lock) {
+    override suspend fun disconnect() {
+        operationMutex.withLock {
             closeInternal()
         }
     }
 
-    private fun exchange(unitId: Int, pdu: ByteArray): ByteArray = synchronized(lock) {
+    private suspend fun exchange(unitId: Int, pdu: ByteArray): ByteArray = operationMutex.withLock {
         require(unitId in 0..247) { "unitId must be between 0 and 247" }
         val current = socket ?: error("Modbus client is not connected")
         try {
             transactionId = transactionId % 65535 + 1
-            val output = DataOutputStream(current.getOutputStream())
-            output.writeShort(transactionId)
-            output.writeShort(0)
-            output.writeShort(pdu.size + 1)
-            output.writeByte(unitId)
-            output.write(pdu)
-            output.flush()
-
-            val input = DataInputStream(current.getInputStream())
-            val responseTransactionId = input.readUnsignedShort()
-            val protocolId = input.readUnsignedShort()
-            val length = input.readUnsignedShort()
-            val responseUnitId = input.readUnsignedByte()
+            val request = Buffer.buffer(7 + pdu.size)
+                .appendUnsignedShort(transactionId)
+                .appendUnsignedShort(0)
+                .appendUnsignedShort(pdu.size + 1)
+                .appendUnsignedByte(unitId.toShort())
+                .appendBytes(pdu)
+            val response = readResponse(current, request)
+            val responseTransactionId = response.getUnsignedShort(0)
+            val protocolId = response.getUnsignedShort(2)
+            val length = response.getUnsignedShort(4)
+            val responseUnitId = response.getUnsignedByte(6).toInt()
             check(responseTransactionId == transactionId) { "Unexpected Modbus transaction id" }
             check(protocolId == 0) { "Unexpected Modbus protocol id: $protocolId" }
             check(responseUnitId == unitId) { "Unexpected Modbus unit id: $responseUnitId" }
             check(length in 2..254) { "Invalid Modbus response length: $length" }
-            ByteArray(length - 1).also(input::readFully)
+            response.getBytes(7, response.length())
+        } catch (timeout: TimeoutCancellationException) {
+            closeInternal()
+            throw IOException("Modbus request timed out after ${timeoutMs}ms", timeout)
+        } catch (cancelled: CancellationException) {
+            closeInternal()
+            throw cancelled
+        } catch (error: IOException) {
+            closeInternal()
+            throw IOException("Modbus request failed: ${error.message}", error)
+        } catch (error: IllegalStateException) {
+            closeInternal()
+            throw error
         } catch (error: Exception) {
             closeInternal()
-            when (error) {
-                is IOException, is EOFException -> throw IOException("Modbus request failed: ${error.message}", error)
-                else -> throw error
+            throw IOException("Modbus request failed: ${error.message}", error)
+        }
+    }
+
+    private suspend fun readResponse(current: NetSocket, request: Buffer): Buffer {
+        val result = CompletableDeferred<Buffer>()
+        var received = Buffer.buffer()
+
+        current.handler { chunk ->
+            if (!result.isCompleted) {
+                received = received.appendBuffer(chunk)
+                if (received.length() >= MBAP_PREFIX_LENGTH) {
+                    val length = received.getUnsignedShort(4)
+                    if (length !in 2..254) {
+                        result.completeExceptionally(
+                            IllegalStateException("Invalid Modbus response length: $length"),
+                        )
+                    } else {
+                        val frameLength = MBAP_PREFIX_LENGTH + length
+                        if (received.length() >= frameLength) {
+                            result.complete(received.getBuffer(0, frameLength))
+                        }
+                    }
+                }
             }
+        }
+        current.exceptionHandler(result::completeExceptionally)
+        current.closeHandler {
+            if (socket === current) socket = null
+            result.completeExceptionally(EOFException("Modbus connection closed"))
+        }
+
+        return try {
+            withTimeout(timeoutMs.toLong()) {
+                current.write(request).coAwait()
+                result.await()
+            }
+        } finally {
+            current.handler(null)
+            current.exceptionHandler(null)
         }
     }
 
@@ -128,8 +183,19 @@ class ModbusTcpClient(
         }
     }
 
-    private fun closeInternal() {
-        runCatching { socket?.close() }
+    private suspend fun closeInternal() {
+        val current = socket
         socket = null
+        if (current != null) {
+            try {
+                current.close().coAwait()
+            } catch (_: Exception) {
+                // The connection is already unusable; there is nothing else to release here.
+            }
+        }
+    }
+
+    private companion object {
+        const val MBAP_PREFIX_LENGTH = 6
     }
 }

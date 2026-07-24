@@ -2,7 +2,8 @@ package com.example.iot.gateway
 
 import com.example.iot.gateway.config.GatewayConfigLoader
 import com.example.iot.gateway.domain.DeviceCommand
-import com.example.iot.gateway.infrastructure.modbus.ModbusRelayDriver
+import com.example.iot.gateway.infrastructure.DeviceDriverFactory
+import io.vertx.core.Vertx
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import java.util.UUID
@@ -13,7 +14,8 @@ fun main(args: Array<String>) = runBlocking {
     val device = config.devices.first().let { configured ->
         options.host?.let { configured.copy(host = it) } ?: configured
     }
-    val driver = ModbusRelayDriver(config.gateway.id, device)
+    val vertx = Vertx.vertx()
+    val driver = DeviceDriverFactory(vertx).create(config.gateway.id, device)
 
     try {
         println("Connecting to Modbus TCP ${device.host}:${device.port}, unitId=${device.unitId}")
@@ -33,6 +35,7 @@ fun main(args: Array<String>) = runBlocking {
         }
     } finally {
         driver.disconnect()
+        vertx.close().toCompletionStage().toCompletableFuture().join()
     }
 }
 

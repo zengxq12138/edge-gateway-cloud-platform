@@ -1,13 +1,14 @@
 package com.example.iot.gateway.application
 
 import com.example.iot.gateway.config.GatewayConfigLoader
-import com.example.iot.gateway.infrastructure.modbus.ModbusRelayDriver
+import com.example.iot.gateway.infrastructure.DeviceDriverFactory
 import io.vertx.kotlin.coroutines.CoroutineVerticle
 import org.slf4j.LoggerFactory
 import java.nio.file.Path
 
 class GatewayVerticle(
     private val configPath: Path,
+    private val driverFactory: DeviceDriverFactory,
 ) : CoroutineVerticle() {
     private val logger = LoggerFactory.getLogger(javaClass)
     private val pollingServices = mutableListOf<DevicePollingService>()
@@ -18,7 +19,7 @@ class GatewayVerticle(
             val service = DevicePollingService(
                 deviceId = device.deviceId,
                 gatewayId = config.gateway.id,
-                driver = ModbusRelayDriver(config.gateway.id, device),
+                driver = driverFactory.create(config.gateway.id, device),
                 pollIntervalMs = device.pollIntervalMs,
                 reconnectDelayMs = device.reconnectDelayMs,
             )
@@ -34,4 +35,3 @@ class GatewayVerticle(
         logger.info("Gateway stopped")
     }
 }
-

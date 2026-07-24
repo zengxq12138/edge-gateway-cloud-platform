@@ -9,11 +9,7 @@ import com.example.iot.gateway.domain.RelayChannelState
 class ModbusRelayDriver(
     private val gatewayId: String,
     private val settings: ModbusDeviceSettings,
-    private val client: ModbusClient = ModbusTcpClient(
-        host = settings.host,
-        port = settings.port,
-        timeoutMs = settings.requestTimeoutMs,
-    ),
+    private val client: ModbusClient,
 ) : DeviceDriver {
     override suspend fun connect() = client.connect()
 
@@ -49,4 +45,3 @@ class ModbusRelayDriver(
 
     override suspend fun disconnect() = client.disconnect()
 }
-
