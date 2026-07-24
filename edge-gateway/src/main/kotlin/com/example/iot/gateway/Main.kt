@@ -23,7 +23,7 @@ class GatewayApplication {
     )
 
     @Bean
-    fun deviceDriverFactory(vertx: Vertx): DeviceDriverFactory = DeviceDriverFactory(vertx)
+    fun deviceDriverFactory(): DeviceDriverFactory = DeviceDriverFactory()
 
     @Bean
     fun gatewayVerticle(configPath: Path, driverFactory: DeviceDriverFactory): GatewayVerticle =

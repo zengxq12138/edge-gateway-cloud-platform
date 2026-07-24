@@ -6,6 +6,7 @@ plugins {
 
 val vertxVersion = "5.0.12"
 val springBootVersion = "4.1.0"
+val modbusVersion = "2.1.5"
 
 kotlin {
     jvmToolchain(21)
@@ -17,8 +18,10 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("io.vertx:vertx-core")
     implementation("io.vertx:vertx-lang-kotlin-coroutines")
+    implementation("com.digitalpetri.modbus:modbus-tcp:$modbusVersion")
     implementation(kotlin("reflect"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-jdk8:1.10.2")
     implementation("org.yaml:snakeyaml:2.4")
     implementation("org.slf4j:slf4j-api:2.0.17")
     runtimeOnly("ch.qos.logback:logback-classic:1.5.18")

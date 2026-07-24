@@ -3,7 +3,6 @@ package com.example.iot.gateway.infrastructure
 import com.example.iot.gateway.config.ModbusDeviceSettings
 import com.example.iot.gateway.config.RelayMapping
 import com.example.iot.gateway.infrastructure.modbus.ModbusRelayDriver
-import io.vertx.core.Vertx
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -11,28 +10,18 @@ import kotlin.test.assertIs
 class DeviceDriverFactoryTest {
     @Test
     fun `creates a driver from the configured protocol`() {
-        val vertx = Vertx.vertx()
-        try {
-            val driver = DeviceDriverFactory(vertx).create("gateway-001", settings())
+        val driver = DeviceDriverFactory().create("gateway-001", settings())
 
-            assertIs<ModbusRelayDriver>(driver)
-        } finally {
-            vertx.close().toCompletionStage().toCompletableFuture().join()
-        }
+        assertIs<ModbusRelayDriver>(driver)
     }
 
     @Test
     fun `rejects an unsupported driver`() {
-        val vertx = Vertx.vertx()
-        try {
-            assertFailsWith<IllegalStateException> {
-                DeviceDriverFactory(vertx).create(
-                    "gateway-001",
-                    settings().copy(driver = "unsupported"),
-                )
-            }
-        } finally {
-            vertx.close().toCompletionStage().toCompletableFuture().join()
+        assertFailsWith<IllegalStateException> {
+            DeviceDriverFactory().create(
+                "gateway-001",
+                settings().copy(driver = "unsupported"),
+            )
         }
     }
 

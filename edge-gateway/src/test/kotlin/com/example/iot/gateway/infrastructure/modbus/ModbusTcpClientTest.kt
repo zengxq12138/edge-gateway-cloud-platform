@@ -17,7 +17,6 @@ class ModbusTcpClientTest {
             .listen(0, "127.0.0.1")
             .coAwait()
         val client = ModbusTcpClient(
-            vertx = vertx,
             host = "127.0.0.1",
             port = server.actualPort(),
             timeoutMs = 2_000,
