@@ -2,7 +2,12 @@ package com.example.iot.gateway
 
 import com.example.iot.gateway.application.GatewayVerticle
 import com.example.iot.gateway.application.VerticleDeploymentLifecycle
+import com.example.iot.gateway.application.driver.RelayDeviceDriverProvider
 import com.example.iot.gateway.infrastructure.DeviceDriverFactory
+import com.example.iot.gateway.infrastructure.DeviceDriverProvider
+import com.example.iot.gateway.infrastructure.modbus.ModbusRtuProtocolProvider
+import com.example.iot.gateway.infrastructure.modbus.ModbusTcpProtocolProvider
+import com.example.iot.gateway.infrastructure.protocol.ProtocolProvider
 import io.vertx.core.Deployable
 import io.vertx.core.Vertx
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -23,7 +28,19 @@ class GatewayApplication {
     )
 
     @Bean
-    fun deviceDriverFactory(): DeviceDriverFactory = DeviceDriverFactory()
+    fun modbusTcpProtocolProvider(): ProtocolProvider = ModbusTcpProtocolProvider()
+
+    @Bean
+    fun modbusRtuProtocolProvider(): ProtocolProvider = ModbusRtuProtocolProvider()
+
+    @Bean
+    fun relayDeviceDriverProvider(): DeviceDriverProvider = RelayDeviceDriverProvider()
+
+    @Bean
+    fun deviceDriverFactory(
+        protocolProviders: List<ProtocolProvider>,
+        driverProviders: List<DeviceDriverProvider>,
+    ): DeviceDriverFactory = DeviceDriverFactory(protocolProviders, driverProviders)
 
     @Bean
     fun gatewayVerticle(configPath: Path, driverFactory: DeviceDriverFactory): GatewayVerticle =

@@ -507,25 +507,28 @@ TIMEOUT
 ```text
 edge-gateway/
 ├── application/
+│   ├── driver/
+│   │   └── RelayDeviceDriver.kt
 │   ├── GatewayVerticle.kt
-│   ├── DevicePollingService.kt
-│   └── DeviceCommandService.kt
+│   └── DevicePollingService.kt
 │
 ├── domain/
 │   ├── Device.kt
 │   ├── DeviceState.kt
 │   ├── DeviceCommand.kt
+│   ├── DeviceDataAccess.kt
 │   └── DeviceDriver.kt
 │
 ├── infrastructure/
+│   ├── protocol/
+│   │   ├── ProtocolConnection.kt
+│   │   └── ProtocolProvider.kt
 │   ├── modbus/
 │   │   ├── ModbusClient.kt
-│   │   ├── ModbusRelayDriver.kt
-│   │   └── ModbusDeviceProfile.kt
-│   │
-│   └── mqtt/
-│       ├── GatewayMqttClient.kt
-│       └── MqttTopicBuilder.kt
+│   │   ├── ModbusTcpClient.kt
+│   │   ├── ModbusRtuClient.kt
+│   │   └── ModbusProtocolConnection.kt
+│   └── DeviceDriverFactory.kt
 │
 ├── config/
 │   └── devices.yaml
@@ -537,22 +540,21 @@ edge-gateway/
 
 ```kotlin
 interface DeviceDriver {
-    suspend fun connect()
+    val deviceId: String
     suspend fun readState(): DeviceState
     suspend fun execute(command: DeviceCommand): DeviceState
-    suspend fun disconnect()
 }
 ```
 
-这个接口将具体通信协议与上层业务隔离。
+这个接口将具体通信协议与上层业务隔离。物理连接由 `ProtocolConnection`
+单独管理，避免多个逻辑设备重复打开同一个串口或 OPC UA Session。
 
 未来可以增加：
 
 ```text
-ModbusTcpRelayDriver
-ModbusRtuRelayDriver
-ZigbeeLightDriver
-OpcUaDeviceDriver
+ModbusTcpProtocolProvider
+ModbusRtuProtocolProvider
+OpcUaProtocolProvider
 ```
 
 ------
@@ -724,26 +726,40 @@ mqtt:
 devices:
   - deviceId: relay-001
     productKey: modbus-relay-4ch
-    driver: modbus-tcp-relay
-    host: 127.0.0.1
-    port: 1502
-    unitId: 1
+    driver: relay
+    connectionId: modbus-simulator
     pollIntervalMs: 1000
-    mapping:
+    settings:
+      unitId: 1
       relayStartAddress: 0
       relayQuantity: 4
 ```
 
-真实设备到货后可改为：
+其中 TCP 连接单独定义为：
 
 ```yaml
-driver: modbus-rtu-relay
-serialPort: COM3
-baudRate: 9600
-dataBits: 8
-stopBits: 1
-parity: NONE
-unitId: 1
+connections:
+  - connectionId: modbus-simulator
+    protocol: modbus-tcp
+    settings:
+      host: 127.0.0.1
+      port: 1502
+      requestTimeoutMs: 2000
+```
+
+真实 RTU 设备使用共享串口连接：
+
+```yaml
+connections:
+  - connectionId: rs485-main
+    protocol: modbus-rtu
+    settings:
+      serialPort: COM4
+      baudRate: 9600
+      dataBits: 8
+      stopBits: 1
+      parity: NONE
+      requestTimeoutMs: 2000
 ```
 
 ------

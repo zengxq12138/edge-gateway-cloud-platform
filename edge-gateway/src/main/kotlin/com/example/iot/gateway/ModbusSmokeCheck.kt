@@ -9,22 +9,44 @@ import java.util.UUID
 
 fun main(args: Array<String>) = runBlocking {
     val options = SmokeOptions.parse(args)
-    val config = GatewayConfigLoader.load(options.configPath)
-    val device = config.devices.first().let { configured ->
-        options.host?.let { configured.copy(host = it) } ?: configured
+    val loadedConfig = GatewayConfigLoader.load(options.configPath)
+    val selectedDevice = options.deviceId
+        ?.let { deviceId ->
+            loadedConfig.devices.find { it.deviceId == deviceId }
+                ?: error("Unknown device: $deviceId")
+        }
+        ?: loadedConfig.devices.first()
+    val config = if (options.host != null) {
+        loadedConfig.copy(
+            connections = loadedConfig.connections.map { connection ->
+                if (connection.connectionId == selectedDevice.connectionId) {
+                    require(connection.protocol == "modbus-tcp") {
+                        "--host can only override a modbus-tcp connection"
+                    }
+                    connection.copy(settings = connection.settings.withValue("host", options.host))
+                } else {
+                    connection
+                }
+            },
+        )
+    } else {
+        loadedConfig
     }
-    val driver = DeviceDriverFactory().create(config.gateway.id, device)
+    val connection = config.connections.single { it.connectionId == selectedDevice.connectionId }
+    val runtime = DeviceDriverFactory.builtIn().create(config)
+    val driver = runtime.driver(selectedDevice.deviceId)
 
     try {
-        println("Connecting to Modbus TCP ${device.host}:${device.port}, unitId=${device.unitId}")
-        driver.connect()
+        println(
+            "Testing ${selectedDevice.deviceId} through " +
+                "${connection.protocol} connection ${connection.connectionId}",
+        )
         println("Current state: ${driver.readState()}")
         if (options.channel != null && options.on != null) {
             val confirmed = driver.execute(
-                DeviceCommand(
+                DeviceCommand.setRelay(
                     commandId = "smoke-${UUID.randomUUID()}",
-                    deviceId = device.deviceId,
-                    type = DeviceCommand.Type.SET_RELAY,
+                    deviceId = selectedDevice.deviceId,
                     channel = options.channel,
                     on = options.on,
                 ),
@@ -32,12 +54,13 @@ fun main(args: Array<String>) = runBlocking {
             println("Confirmed state: $confirmed")
         }
     } finally {
-        driver.disconnect()
+        runtime.close()
     }
 }
 
 private data class SmokeOptions(
     val configPath: Path,
+    val deviceId: String?,
     val host: String?,
     val channel: Int?,
     val on: Boolean?,
@@ -45,6 +68,7 @@ private data class SmokeOptions(
     companion object {
         fun parse(args: Array<String>): SmokeOptions {
             var configPath = Path.of("edge-gateway/src/main/resources/devices.yaml")
+            var deviceId: String? = null
             var host: String? = null
             var channel: Int? = null
             var on: Boolean? = null
@@ -53,6 +77,9 @@ private data class SmokeOptions(
                 when (args[index]) {
                     "--config" -> {
                         configPath = Path.of(args.getOrNull(++index) ?: error("--config requires a path"))
+                    }
+                    "--device" -> {
+                        deviceId = args.getOrNull(++index) ?: error("--device requires an id")
                     }
                     "--host" -> {
                         host = args.getOrNull(++index) ?: error("--host requires an address")
@@ -70,7 +97,7 @@ private data class SmokeOptions(
                 }
                 index++
             }
-            return SmokeOptions(configPath, host, channel, on)
+            return SmokeOptions(configPath, deviceId, host, channel, on)
         }
     }
 }

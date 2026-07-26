@@ -18,6 +18,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter")
     implementation("io.vertx:vertx-core")
     implementation("io.vertx:vertx-lang-kotlin-coroutines")
+    implementation("com.digitalpetri.modbus:modbus-serial:$modbusVersion")
     implementation("com.digitalpetri.modbus:modbus-tcp:$modbusVersion")
     implementation(kotlin("reflect"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

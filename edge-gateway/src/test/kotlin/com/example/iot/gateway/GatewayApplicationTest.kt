@@ -25,17 +25,22 @@ class GatewayApplicationTest {
               host: localhost
               port: 1883
               clientId: gateway-test
+            connections:
+              - connectionId: tcp-test
+                protocol: modbus-tcp
+                settings:
+                  host: 127.0.0.1
+                  port: 1
+                  requestTimeoutMs: 100
             devices:
               - deviceId: relay-test
                 productKey: relay-4ch
-                driver: modbus-tcp-relay
-                host: 127.0.0.1
-                port: 1
-                unitId: 1
+                driver: relay
+                connectionId: tcp-test
                 pollIntervalMs: 1000
                 reconnectDelayMs: 100
-                requestTimeoutMs: 100
-                mapping:
+                settings:
+                  unitId: 1
                   relayStartAddress: 0
                   relayQuantity: 4
             """.trimIndent(),

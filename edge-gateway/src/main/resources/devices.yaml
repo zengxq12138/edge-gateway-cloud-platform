@@ -6,17 +6,23 @@ mqtt:
   port: 1883
   clientId: gateway-001
 
+connections:
+  - connectionId: modbus-simulator
+    protocol: modbus-tcp
+    settings:
+      host: 127.0.0.1
+      port: 1502
+      requestTimeoutMs: 2000
+
 devices:
   - deviceId: relay-001
     productKey: modbus-relay-4ch
-    driver: modbus-tcp-relay
-    host: 127.0.0.1
-    port: 1502
-    unitId: 1
+    driver: relay
+    connectionId: modbus-simulator
     pollIntervalMs: 1000
     reconnectDelayMs: 2000
-    requestTimeoutMs: 2000
-    mapping:
+    settings:
+      unitId: 1
       relayStartAddress: 0
       relayQuantity: 4
 

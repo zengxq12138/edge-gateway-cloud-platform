@@ -4,6 +4,7 @@
 out/
 *.iml
 .env
+edge-gateway/src/main/resources/devices-rtu.local.yaml
 infrastructure/mosquitto/data/
 infrastructure/mosquitto/log/
 

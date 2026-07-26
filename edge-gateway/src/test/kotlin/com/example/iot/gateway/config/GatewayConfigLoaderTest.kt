@@ -17,15 +17,20 @@ class GatewayConfigLoaderTest {
               host: localhost
               port: 1883
               clientId: gateway-test
+            connections:
+              - connectionId: tcp-test
+                protocol: modbus-tcp
+                settings:
+                  host: 127.0.0.1
+                  port: 1502
             devices:
               - deviceId: relay-test
                 productKey: relay-4ch
-                driver: modbus-tcp-relay
-                host: 127.0.0.1
-                port: 1502
-                unitId: 1
+                driver: relay
+                connectionId: tcp-test
                 pollIntervalMs: 1000
-                mapping:
+                settings:
+                  unitId: 1
                   relayStartAddress: 10
                   relayQuantity: 4
             """.trimIndent(),
@@ -35,9 +40,10 @@ class GatewayConfigLoaderTest {
 
         assertEquals("gateway-test", config.gateway.id)
         assertEquals("relay-test", config.devices.single().deviceId)
-        assertEquals(10, config.devices.single().mapping.relayStartAddress)
-        assertEquals(4, config.devices.single().mapping.relayQuantity)
-        assertEquals(2_000, config.devices.single().requestTimeoutMs)
+        assertEquals("modbus-tcp", config.connections.single().protocol)
+        assertEquals(10, config.devices.single().settings.int("relayStartAddress"))
+        assertEquals(4, config.devices.single().settings.int("relayQuantity"))
+        assertEquals(2_000, config.devices.single().reconnectDelayMs)
     }
 }
 

@@ -1,0 +1,30 @@
+gateway:
+  id: gateway-001
+
+mqtt:
+  host: localhost
+  port: 1883
+  clientId: gateway-001
+
+connections:
+  - connectionId: rs485-main
+    protocol: modbus-rtu
+    settings:
+      serialPort: COM4
+      baudRate: 9600
+      dataBits: 8
+      stopBits: 1
+      parity: NONE
+      requestTimeoutMs: 2000
+
+devices:
+  - deviceId: relay-rtu-001
+    productKey: modbus-relay-4ch
+    driver: relay
+    connectionId: rs485-main
+    pollIntervalMs: 1000
+    reconnectDelayMs: 2000
+    settings:
+      unitId: 1
+      relayStartAddress: 0
+      relayQuantity: 4

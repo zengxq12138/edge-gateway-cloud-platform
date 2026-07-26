@@ -27,10 +27,9 @@ class DevicePollingService(
             var lastState: DeviceState? = null
             while (isActive) {
                 try {
-                    driver.connect()
                     val currentState = driver.readState()
-                    if (lastState?.online != true || lastState.channels != currentState.channels) {
-                        logger.info("Device {} state: {}", deviceId, currentState.channels)
+                    if (lastState?.online != true || lastState.properties != currentState.properties) {
+                        logger.info("Device {} state: {}", deviceId, currentState.properties)
                     }
                     lastState = currentState
                     onState(currentState)
@@ -45,11 +44,10 @@ class DevicePollingService(
                         deviceId = deviceId,
                         gatewayId = gatewayId,
                         online = false,
-                        channels = lastState?.channels.orEmpty(),
+                        properties = lastState?.properties.orEmpty(),
                     )
                     lastState = offlineState
                     onState(offlineState)
-                    runCatching { driver.disconnect() }
                     delay(reconnectDelayMs)
                 }
             }
@@ -60,6 +58,5 @@ class DevicePollingService(
         pollingJob?.cancel()
         pollingJob?.join()
         pollingJob = null
-        driver.disconnect()
     }
 }
